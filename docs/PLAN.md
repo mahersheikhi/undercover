@@ -22,11 +22,11 @@ Add backend operations to start work on a claim, save an approve/decline/refer d
 
 Success criteria:
 
-- [ ] `uv run pytest backend/tests -q --no-cov` passes for valid decisions and rejected invalid transitions.
-- [ ] Tests show a claim moves through `waiting` and `in progress`, then to `waiting for sign-off` for an approved payout above $1,000, or `decided` for a decision that needs no sign-off.
-- [ ] Tests show an over-$1,000 payment attempt is rejected before handler sign-off, including a direct call to the payment API; after sign-off, a payment for the approved amount can be recorded.
-- [ ] Tests show payment cannot be recorded for a declined or referred claim, and the payment operation requires an amount and does not call an external payment service.
-- [ ] Stored decisions include the outcome, payout calculation, a two- or three-sentence explanation and the relevant policy section. The API rejects malformed decisions rather than silently changing their meaning.
+- [x] `uv run pytest backend/tests -q --no-cov` passes for valid decisions and rejected invalid transitions.
+- [x] Tests show a claim moves through `waiting` and `in progress`, then to `waiting for sign-off` for an approved payout above $1,000, or `decided` for a decision that needs no sign-off.
+- [x] Tests show an over-$1,000 payment attempt is rejected before handler sign-off, including a direct call to the payment API; after sign-off, a payment for the approved amount can be recorded.
+- [x] Tests show payment cannot be recorded for a declined or referred claim, and the payment operation requires an amount and does not call an external payment service.
+- [x] Stored decisions include the outcome, payout calculation, a two- or three-sentence explanation and the relevant policy section. The API rejects malformed decisions rather than silently changing their meaning.
 
 ## Phase 3: Connect the UnderCover Agent
 

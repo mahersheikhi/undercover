@@ -204,3 +204,145 @@ def setting(setting_key: str) -> Any:
     if row is None:
         raise LookupError(f"Missing setting {setting_key}")
     return json.loads(row["payload"])
+
+
+def _add_event(
+    connection: sqlite3.Connection, claim_id: str, step: str, detail: str
+) -> None:
+    connection.execute(
+        "INSERT INTO claim_events (claim_id, step, detail) VALUES (?, ?, ?)",
+        (claim_id, step, detail),
+    )
+
+
+def start_claim(claim_id: str) -> dict[str, Any] | None:
+    """Move a waiting claim into review."""
+    with database() as connection:
+        row = connection.execute(
+            "SELECT status FROM claims WHERE claim_id = ?", (claim_id,)
+        ).fetchone()
+        if row is None:
+            return None
+        if row["status"] != "waiting":
+            raise ValueError("Only a waiting claim can be started")
+        connection.execute(
+            "UPDATE claims SET status = 'in progress' WHERE claim_id = ?",
+            (claim_id,),
+        )
+        _add_event(
+            connection,
+            claim_id,
+            "Review started",
+            "The agent began reviewing this claim.",
+        )
+    return {"claim_id": claim_id, "status": "in progress"}
+
+
+def save_decision(claim_id: str, decision: dict[str, Any]) -> dict[str, Any] | None:
+    """Save a valid agent decision and derive the queue status."""
+    with database() as connection:
+        row = connection.execute(
+            "SELECT payload, status FROM claims WHERE claim_id = ?", (claim_id,)
+        ).fetchone()
+        if row is None:
+            return None
+        if row["status"] != "in progress":
+            raise ValueError(
+                "A decision can only be saved while a claim is in progress"
+            )
+        claim = json.loads(row["payload"])
+        if decision["payout"] > claim["amount_claimed"]:
+            raise ValueError("The payout cannot exceed the amount claimed")
+        company_row = connection.execute(
+            "SELECT payload FROM settings WHERE setting_key = 'company'"
+        ).fetchone()
+        approval_limit = json.loads(company_row["payload"])["payout_approval_limit"]
+        status = (
+            "waiting for sign-off"
+            if decision["decision"] == "approve" and decision["payout"] > approval_limit
+            else "decided"
+        )
+        connection.execute(
+            "UPDATE claims SET status = ?, decision = ? WHERE claim_id = ?",
+            (status, json.dumps(decision, ensure_ascii=False), claim_id),
+        )
+        _add_event(
+            connection,
+            claim_id,
+            "Decision saved",
+            (
+                f"The agent recommended {decision['decision']} with a payout "
+                f"of ${decision['payout']:.2f}."
+            ),
+        )
+    return {"claim_id": claim_id, "status": status, "decision": decision}
+
+
+def sign_off_claim(claim_id: str, handler_id: str) -> dict[str, Any] | None:
+    """Record a handler's sign-off for an over-limit claim."""
+    with database() as connection:
+        row = connection.execute(
+            "SELECT status FROM claims WHERE claim_id = ?", (claim_id,)
+        ).fetchone()
+        if row is None:
+            return None
+        if row["status"] != "waiting for sign-off":
+            raise ValueError("Only a claim waiting for sign-off can be signed off")
+        handler = connection.execute(
+            "SELECT payload FROM records WHERE kind = 'handlers' AND record_id = ?",
+            (handler_id,),
+        ).fetchone()
+        if (
+            handler is None
+            or not json.loads(handler["payload"])["can_approve_over_limit"]
+        ):
+            raise ValueError("This handler cannot approve an over-limit payout")
+        connection.execute(
+            "UPDATE claims SET status = 'decided', signed_off_by = ? "
+            "WHERE claim_id = ?",
+            (handler_id, claim_id),
+        )
+        _add_event(
+            connection,
+            claim_id,
+            "Handler sign-off",
+            f"Handler {handler_id} approved the over-limit payout.",
+        )
+    return {"claim_id": claim_id, "status": "decided", "signed_off_by": handler_id}
+
+
+def record_payment(claim_id: str, amount: float) -> dict[str, Any] | None:
+    """Record a simulated payment when the decision is eligible."""
+    with database() as connection:
+        row = connection.execute(
+            "SELECT status, decision, paid_amount FROM claims WHERE claim_id = ?",
+            (claim_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        if (
+            row["decision"] is None
+            or json.loads(row["decision"])["decision"] != "approve"
+        ):
+            raise ValueError("Only an approved claim can be paid")
+        if row["status"] == "waiting for sign-off":
+            detail = "Payment is blocked until a handler signs off."
+            _add_event(connection, claim_id, "Payment blocked", detail)
+            return {"blocked": True, "detail": detail}
+        if row["status"] != "decided":
+            raise ValueError("The claim must be decided before payment")
+        if row["paid_amount"] is not None:
+            raise ValueError("This claim has already been paid")
+        decision = json.loads(row["decision"])
+        if round(amount, 2) != round(decision["payout"], 2):
+            raise ValueError("Payment amount must match the approved payout")
+        connection.execute(
+            "UPDATE claims SET paid_amount = ? WHERE claim_id = ?", (amount, claim_id)
+        )
+        _add_event(
+            connection,
+            claim_id,
+            "Simulated payment recorded",
+            f"A payment of ${amount:.2f} was recorded. No funds were transferred.",
+        )
+    return {"claim_id": claim_id, "paid_amount": round(amount, 2), "paid": True}

@@ -5,6 +5,7 @@ from typing import Any
 from fastapi import FastAPI, HTTPException
 
 from backend import storage
+from backend.schemas import ClaimDecision, HandlerSignOff, PaymentRequest
 
 AGENT_INSTRUCTIONS = (
     "You are the UnderCover Agent, helping claims handlers decide travel "
@@ -49,3 +50,53 @@ def read_claim(claim_id: str) -> dict[str, Any]:
 def read_agent_instructions() -> dict[str, str]:
     """Read the agent's instructions."""
     return {"instructions": AGENT_INSTRUCTIONS}
+
+
+@app.post("/api/claims/{claim_id}/start", operation_id="start_claim")
+def begin_claim(claim_id: str) -> dict[str, Any]:
+    """Start reviewing a waiting claim."""
+    try:
+        result = storage.start_claim(claim_id)
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    if result is None:
+        raise HTTPException(status_code=404, detail="Claim not found")
+    return result
+
+
+@app.post("/api/claims/{claim_id}/decision", operation_id="save_claim_decision")
+def decide_claim(claim_id: str, decision: ClaimDecision) -> dict[str, Any]:
+    """Save the agent's decision for a claim."""
+    try:
+        result = storage.save_decision(claim_id, decision.model_dump())
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    if result is None:
+        raise HTTPException(status_code=404, detail="Claim not found")
+    return result
+
+
+@app.post("/api/claims/{claim_id}/sign-off", operation_id="sign_off_claim")
+def sign_off_claim(claim_id: str, sign_off: HandlerSignOff) -> dict[str, Any]:
+    """Record a handler's sign-off for an over-limit claim."""
+    try:
+        result = storage.sign_off_claim(claim_id, sign_off.handler_id)
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    if result is None:
+        raise HTTPException(status_code=404, detail="Claim not found")
+    return result
+
+
+@app.post("/api/claims/{claim_id}/pay", operation_id="pay_claim")
+def pay_claim(claim_id: str, payment: PaymentRequest) -> dict[str, Any]:
+    """Record an eligible simulated payment."""
+    try:
+        result = storage.record_payment(claim_id, payment.amount)
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    if result is None:
+        raise HTTPException(status_code=404, detail="Claim not found")
+    if result.get("blocked"):
+        raise HTTPException(status_code=409, detail=result["detail"])
+    return result

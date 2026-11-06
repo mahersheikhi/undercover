@@ -65,3 +65,11 @@ def test_api_operations_have_ids_docstrings_and_no_optional_inputs():
                 parameter["in"] == "query" and not parameter["required"]
                 for parameter in operation.get("parameters", [])
             )
+            request_body = operation.get("requestBody")
+            if request_body:
+                assert request_body["required"] is True
+                schema = request_body["content"]["application/json"]["schema"]
+                if "$ref" in schema:
+                    name = schema["$ref"].rsplit("/", maxsplit=1)[-1]
+                    schema = openapi["components"]["schemas"][name]
+                assert set(schema["required"]) == set(schema["properties"])
