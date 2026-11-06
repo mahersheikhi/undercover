@@ -46,10 +46,10 @@ Replace the health page with the claims queue and claim workspace. Show each cla
 
 Success criteria:
 
-- [ ] Dashboard unit tests cover loading and displaying the queue, claim detail, decision and policy citation, progress events, and the read-only instructions view.
-- [ ] Dashboard tests show the sign-off control only applies to claims waiting for sign-off; payment controls cannot bypass the backend's sign-off and approved-amount checks.
-- [ ] `npm run e2e` passes with a stub agent and verifies a handler can open a claim, start processing, see progress and the resulting decision, and complete the sign-off flow for an over-limit payout.
-- [ ] Playwright MCP inspection of `http://localhost:5173` confirms the queue and claim workspace render with the required claim states and readable UnderCover styling.
+- [x] Dashboard unit tests cover loading and displaying the queue, claim detail, decision and policy citation, progress events, and the read-only instructions view.
+- [x] Dashboard tests show the sign-off control only applies to claims waiting for sign-off; payment controls cannot bypass the backend's sign-off and approved-amount checks.
+- [x] `npm run e2e` passes with a deterministic stub agent and an isolated temporary SQLite database. It verifies a handler can open a claim, start processing, see progress and the resulting decision, and complete the sign-off flow for an over-limit payout.
+- [x] Playwright MCP inspection of `http://localhost:5173` confirms the queue and claim workspace render with the required claim states and readable UnderCover styling.
 
 ## Phase 5: Verify the integrated pilot
 

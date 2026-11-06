@@ -159,6 +159,15 @@ def list_claims() -> list[dict[str, Any]]:
     return claims
 
 
+def list_handlers() -> list[dict[str, Any]]:
+    """Return the claims handlers who can sign off payouts."""
+    with database() as connection:
+        rows = connection.execute(
+            "SELECT payload FROM records WHERE kind = 'handlers' ORDER BY record_id"
+        ).fetchall()
+    return [json.loads(row["payload"]) for row in rows]
+
+
 def claim_context(claim_id: str) -> dict[str, Any] | None:
     """Return a claim with its policy, plan, customer and policy wording."""
     with database() as connection:

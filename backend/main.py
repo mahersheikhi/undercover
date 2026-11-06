@@ -58,6 +58,12 @@ def read_claims() -> list[dict[str, Any]]:
     return storage.list_claims()
 
 
+@app.get("/api/handlers", operation_id="list_handlers")
+def read_handlers() -> list[dict[str, Any]]:
+    """List the claims handlers."""
+    return storage.list_handlers()
+
+
 @app.get("/api/claims/{claim_id}", operation_id="get_claim")
 def read_claim(claim_id: str) -> dict[str, Any]:
     """Read a claim and its policy context."""

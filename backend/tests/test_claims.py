@@ -21,6 +21,14 @@ def test_queue_contains_only_seed_claims(client: TestClient):
     assert {claim["status"] for claim in queue.json()} == {"waiting"}
 
 
+def test_handlers_are_available_for_sign_off(client: TestClient):
+    response = client.get("/api/handlers")
+
+    assert response.status_code == status.HTTP_200_OK
+    assert len(response.json()) == 3
+    assert all(handler["can_approve_over_limit"] for handler in response.json())
+
+
 def test_claim_has_customer_policy_plan_and_wording(client: TestClient):
     response = client.get("/api/claims/CLM-1001")
     context = response.json()

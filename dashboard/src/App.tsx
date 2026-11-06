@@ -1,19 +1,107 @@
-import { useEffect, useState } from "react";
+import { ClaimDetails } from "./ClaimDetails";
+import { ClaimQueue, QueueOverview } from "./ClaimQueue";
+import { InstructionsView } from "./InstructionsView";
+import { useClaimsWorkspace } from "./useClaimsWorkspace";
+import "./App.css";
 
 export function App() {
-  const [status, setStatus] = useState("checking");
-
-  useEffect(() => {
-    void fetch("/api/health")
-      .then((response) => (response.ok ? "up" : "down"))
-      .catch(() => "down")
-      .then(setStatus);
-  }, []);
+  const workspace = useClaimsWorkspace();
+  const title =
+    workspace.view === "queue"
+      ? "Claims, clearly handled."
+      : "Agent instructions";
+  const copy =
+    workspace.view === "queue"
+      ? "Review incoming claims, follow the agent's work and make the final call when needed."
+      : "The UnderCover Agent follows these instructions when reviewing a claim.";
 
   return (
-    <main>
-      <h1>UnderCover</h1>
-      <p>Backend: {status}</p>
-    </main>
+    <div className="app-frame">
+      <header className="topbar">
+        <a className="brand" href="#queue" onClick={workspace.showQueue}>
+          <span className="brand-mark" aria-hidden="true">
+            <span />
+          </span>
+          <span className="brand-name">UnderCover</span>
+        </a>
+        <div className="topbar-right">
+          <span className="workspace-label">Claims operations</span>
+          <button
+            className={`nav-button ${workspace.view === "queue" ? "nav-active" : ""}`}
+            type="button"
+            onClick={workspace.showQueue}
+          >
+            Claims queue
+          </button>
+          <button
+            className={`nav-button ${workspace.view === "instructions" ? "nav-active" : ""}`}
+            type="button"
+            onClick={workspace.handleOpenInstructions}
+          >
+            Agent instructions
+          </button>
+        </div>
+      </header>
+
+      <main className="page-shell">
+        <section className="page-intro">
+          <div>
+            <p className="eyebrow">TRAVEL INSURANCE · CLAIMS DESK</p>
+            <h1>{title}</h1>
+            <p className="intro-copy">{copy}</p>
+          </div>
+          <div className="today-card">
+            <span className="today-dot" />
+            <span>Claims pilot</span>
+            <span className="today-divider" />
+            <span>{workspace.claims.length} claims in queue</span>
+          </div>
+        </section>
+
+        {workspace.error && (
+          <div className="notice notice-error" role="alert">
+            {workspace.error}
+          </div>
+        )}
+        {workspace.view === "instructions" && (
+          <InstructionsView instructions={workspace.instructions} />
+        )}
+        {workspace.view === "queue" && (
+          <div className="queue-view">
+            <QueueOverview
+              claims={workspace.claims}
+              filter={workspace.filter}
+              counts={workspace.counts}
+              onFilterChange={workspace.handleFilterChange}
+            />
+            <div className="workspace-grid">
+              <ClaimQueue
+                claims={workspace.claims}
+                selectedClaimId={workspace.selectedClaimId}
+                filter={workspace.filter}
+                loading={workspace.loading}
+                onFilterChange={workspace.handleFilterChange}
+                onSelect={workspace.handleSelectClaim}
+              />
+              <ClaimDetails
+                context={workspace.context}
+                events={workspace.events}
+                handlers={workspace.handlers}
+                handlerId={workspace.handlerId}
+                busy={workspace.busy}
+                onHandlerChange={workspace.handleHandlerChange}
+                onRunAgent={workspace.handleRunAgent}
+                onSignOff={workspace.handleSignOff}
+                onPayment={workspace.handlePayment}
+              />
+            </div>
+          </div>
+        )}
+        <footer className="footer-note">
+          <span>UnderCover Travel Insurance</span>
+          <span>Claims pilot · Amounts in US dollars</span>
+        </footer>
+      </main>
+    </div>
   );
 }
