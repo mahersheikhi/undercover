@@ -37,3 +37,10 @@ class PaymentRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     amount: float = Field(gt=0, allow_inf_nan=False)
+
+
+class ProgressEvent(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    step: str = Field(min_length=1)
+    detail: str = Field(min_length=1)

@@ -346,3 +346,58 @@ def record_payment(claim_id: str, amount: float) -> dict[str, Any] | None:
             f"A payment of ${amount:.2f} was recorded. No funds were transferred.",
         )
     return {"claim_id": claim_id, "paid_amount": round(amount, 2), "paid": True}
+
+
+def add_progress_event(claim_id: str, step: str, detail: str) -> dict[str, Any] | None:
+    """Append an agent progress event to a claim."""
+    with database() as connection:
+        exists = connection.execute(
+            "SELECT 1 FROM claims WHERE claim_id = ?", (claim_id,)
+        ).fetchone()
+        if exists is None:
+            return None
+        _add_event(connection, claim_id, step, detail)
+        row = connection.execute(
+            "SELECT event_id, created_at FROM claim_events "
+            "WHERE claim_id = ? ORDER BY event_id DESC LIMIT 1",
+            (claim_id,),
+        ).fetchone()
+    return {
+        "event_id": row["event_id"],
+        "claim_id": claim_id,
+        "step": step,
+        "detail": detail,
+        "created_at": row["created_at"],
+    }
+
+
+def list_progress_events(claim_id: str) -> list[dict[str, Any]] | None:
+    """Return ordered progress events for a claim."""
+    with database() as connection:
+        exists = connection.execute(
+            "SELECT 1 FROM claims WHERE claim_id = ?", (claim_id,)
+        ).fetchone()
+        if exists is None:
+            return None
+        rows = connection.execute(
+            "SELECT event_id, claim_id, step, detail, created_at FROM claim_events "
+            "WHERE claim_id = ? ORDER BY event_id",
+            (claim_id,),
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def reset_failed_claim(claim_id: str) -> None:
+    """Return a failed in-progress claim to the waiting queue."""
+    with database() as connection:
+        connection.execute(
+            "UPDATE claims SET status = 'waiting' WHERE claim_id = ? "
+            "AND status = 'in progress'",
+            (claim_id,),
+        )
+        _add_event(
+            connection,
+            claim_id,
+            "Review stopped",
+            "The agent could not finish. The claim is back in the waiting queue.",
+        )

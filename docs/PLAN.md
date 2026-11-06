@@ -34,11 +34,11 @@ Replace the health-check agent with a claim decision agent while preserving `run
 
 Success criteria:
 
-- [ ] `uv run pytest agent/tests -q --no-cov` passes using a stub model; no test calls OpenRouter.
-- [ ] Agent tests confirm claim context and instructions are obtained through backend API calls, and the decision is submitted through the backend API.
-- [ ] Agent tests cover approve, decline and refer outcomes, including a payout over $1,000 that remains blocked from payment pending sign-off.
-- [ ] Tests show progress events are saved in order and can be retrieved from the backend while the claim is `in progress` and after a decision.
-- [ ] The default model remains `openai/gpt-6-luna` with low reasoning effort; `MODEL_NAME` can override it, and the OpenRouter key is read from `OPENROUTER_API_KEY`.
+- [x] `uv run pytest agent/tests -q --no-cov` passes using a stub model; no test calls OpenRouter.
+- [x] Agent tests confirm claim context and instructions are obtained through backend API calls, and the decision is submitted through the backend API.
+- [x] Agent tests cover approve, decline and refer outcomes, including a payout over $1,000 that remains blocked from payment pending sign-off.
+- [x] Tests show progress events are saved in order and can be retrieved from the backend while the claim is `in progress` and after a decision.
+- [x] The default model remains `openai/gpt-6-luna` with low reasoning effort; `MODEL_NAME` can override it, and the OpenRouter key is read from `OPENROUTER_API_KEY`.
 
 ## Phase 4: Build the handler dashboard
 

@@ -1,11 +1,19 @@
 """The UnderCover backend."""
 
-from typing import Any
+from collections.abc import Callable
+from typing import Annotated, Any
+from uuid import uuid4
 
-from fastapi import FastAPI, HTTPException
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException
 
+from agent.main import run_started_claim
 from backend import storage
-from backend.schemas import ClaimDecision, HandlerSignOff, PaymentRequest
+from backend.schemas import (
+    ClaimDecision,
+    HandlerSignOff,
+    PaymentRequest,
+    ProgressEvent,
+)
 
 AGENT_INSTRUCTIONS = (
     "You are the UnderCover Agent, helping claims handlers decide travel "
@@ -23,6 +31,19 @@ AGENT_INSTRUCTIONS = (
 )
 
 app = FastAPI(title="UnderCover")
+AgentRunner = Callable[[str, str], str]
+
+
+def get_agent_runner() -> AgentRunner:
+    """Return the configured agent entry point."""
+    return run_started_claim
+
+
+def _run_agent_safely(claim_id: str, thread_id: str, runner: AgentRunner) -> None:
+    try:
+        runner(claim_id, thread_id)
+    except Exception:
+        storage.reset_failed_claim(claim_id)
 
 
 @app.get("/api/health", operation_id="health")
@@ -99,4 +120,40 @@ def pay_claim(claim_id: str, payment: PaymentRequest) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail="Claim not found")
     if result.get("blocked"):
         raise HTTPException(status_code=409, detail=result["detail"])
+    return result
+
+
+@app.post("/api/claims/{claim_id}/run", operation_id="run_claim_agent")
+def run_claim_agent(
+    claim_id: str,
+    background_tasks: BackgroundTasks,
+    runner: Annotated[AgentRunner, Depends(get_agent_runner)],
+) -> dict[str, str]:
+    """Start the agent on a waiting claim."""
+    try:
+        result = storage.start_claim(claim_id)
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    if result is None:
+        raise HTTPException(status_code=404, detail="Claim not found")
+    thread_id = f"{claim_id}-{uuid4().hex}"
+    background_tasks.add_task(_run_agent_safely, claim_id, thread_id, runner)
+    return {"claim_id": claim_id, "status": result["status"], "thread_id": thread_id}
+
+
+@app.get("/api/claims/{claim_id}/events", operation_id="get_claim_events")
+def read_claim_events(claim_id: str) -> list[dict[str, Any]]:
+    """Read ordered progress events for a claim."""
+    events = storage.list_progress_events(claim_id)
+    if events is None:
+        raise HTTPException(status_code=404, detail="Claim not found")
+    return events
+
+
+@app.post("/api/claims/{claim_id}/events", operation_id="add_claim_event")
+def add_claim_event(claim_id: str, event: ProgressEvent) -> dict[str, Any]:
+    """Record an agent progress event."""
+    result = storage.add_progress_event(claim_id, event.step, event.detail)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Claim not found")
     return result

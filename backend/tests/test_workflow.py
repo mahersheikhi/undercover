@@ -2,6 +2,8 @@ import pytest
 from fastapi import status
 from fastapi.testclient import TestClient
 
+from backend.main import app, get_agent_runner
+
 
 def _decision(
     outcome: str,
@@ -115,3 +117,55 @@ def test_only_known_handlers_can_sign_off(client: TestClient):
     )
 
     assert response.status_code == status.HTTP_409_CONFLICT
+
+
+def test_run_endpoint_records_ordered_progress_events(client: TestClient):
+    calls: list[tuple[str, str]] = []
+
+    def stub_runner(claim_id: str, thread_id: str) -> str:
+        calls.append((claim_id, thread_id))
+        return "done"
+
+    app.dependency_overrides[get_agent_runner] = lambda: stub_runner
+    response = client.post("/api/claims/CLM-1001/run")
+
+    assert response.status_code == status.HTTP_200_OK
+    assert response.json()["status"] == "in progress"
+    assert client.get("/api/claims/CLM-1001").json()["claim"]["status"] == (
+        "in progress"
+    )
+    assert calls[0][0] == "CLM-1001"
+    assert calls[0][1].startswith("CLM-1001-")
+
+
+def test_progress_events_are_retrievable_in_order(client: TestClient):
+    _start(client, "CLM-1001")
+    client.post(
+        "/api/claims/CLM-1001/events",
+        json={"step": "Read policy", "detail": "Policy wording loaded."},
+    )
+    client.post(
+        "/api/claims/CLM-1001/events",
+        json={"step": "Assess coverage", "detail": "Evidence compared."},
+    )
+
+    events = client.get("/api/claims/CLM-1001/events").json()
+    assert [event["step"] for event in events] == [
+        "Review started",
+        "Read policy",
+        "Assess coverage",
+    ]
+
+
+def test_failed_background_agent_returns_claim_to_waiting(client: TestClient):
+    def failing_runner(claim_id: str, thread_id: str) -> str:
+        raise RuntimeError("Stub failure")
+
+    app.dependency_overrides[get_agent_runner] = lambda: failing_runner
+    response = client.post("/api/claims/CLM-1001/run")
+
+    assert response.status_code == status.HTTP_200_OK
+    assert client.get("/api/claims/CLM-1001").json()["claim"]["status"] == ("waiting")
+    assert client.get("/api/claims/CLM-1001/events").json()[-1]["step"] == (
+        "Review stopped"
+    )
