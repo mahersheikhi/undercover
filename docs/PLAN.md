@@ -57,7 +57,7 @@ Run the full project checks, close any gaps, and update the run instructions and
 
 Success criteria:
 
-- [ ] `npm run check` passes, including Ruff, Pyright, Python tests, ESLint, Prettier, TypeScript, Vitest with the configured 80% coverage thresholds, and Playwright end-to-end tests.
-- [ ] A clean local start with `uv sync`, `npm install` and `npm run dev` opens the dashboard and serves the seeded queue through the backend.
-- [ ] A final Playwright MCP check confirms a claim's decision and reasons, agent progress, read-only instructions, sign-off gate and simulated payment state are visible and consistent with the API.
-- [ ] `docs/STATUS.md` accurately lists the built pilot features and how to run them; no pilot code reads evaluation answers or calls a real payment service.
+- [x] `npm run check` passes, including Ruff, Pyright, Python tests, ESLint, Prettier, TypeScript, Vitest with the configured 80% coverage thresholds, and Playwright end-to-end tests.
+- [x] A clean local start with `uv sync`, `npm install` and `npm run dev` opens the dashboard and serves the seeded queue through the backend.
+- [x] A final Playwright MCP check confirms a claim's decision and reasons, agent progress, read-only instructions, sign-off gate and simulated payment state are visible and consistent with the API.
+- [x] `docs/STATUS.md` accurately lists the built pilot features and how to run them; no pilot code reads evaluation answers or calls a real payment service.

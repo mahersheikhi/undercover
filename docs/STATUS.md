@@ -1,11 +1,17 @@
 # Status
 
-Phases 1 through 3 of the claims pilot are built. The backend seeds the 25 queue claims and supporting policy, customer, plan and handler records into a local SQLite database. It serves the queue, full claim context, policy wording and read-only agent instructions.
+The pilot claims workflow is built. The backend stores the 25 seeded claims and supporting business records in local SQLite, serves claim context and read-only agent instructions, and enforces decision, sign-off and payment rules. The UnderCover Agent reads and updates claims through the backend API and records ordered progress events. The handler dashboard provides a status-filtered queue, claim context and evidence, decision and policy basis, agent progress, a read-only instructions view, handler sign-off and simulated payment.
 
-The agent reviews claims through backend APIs, records an approve/decline/refer decision and reports ordered progress events. The backend enforces handler sign-off for approved payouts over $1,000 and records only simulated payments after the gate is satisfied. A failed agent run returns the claim to the waiting queue.
-
-The handler dashboard and integrated browser workflow are still to come.
+Approved payouts over $1,000 wait for handler sign-off. Payment is recorded as a simulated action only; no funds are transferred. Pilot seeding does not read `data/evals/` or `data/security/`, and the agent is instructed to decide from policy wording rather than the claims manual.
 
 ## Run
 
-Install dependencies with `uv sync` and `npm install`, then run `npm run dev` from the repository root. The backend uses `data/undercover.sqlite3` by default; set `UNDERCOVER_DB_PATH` to use another local database path. Agent runs use `OPENROUTER_API_KEY` and the default `openai/gpt-6-luna` model unless `MODEL_NAME` is set.
+From the repository root, install dependencies with `uv sync` and `npm install`, then start the backend and dashboard together:
+
+```powershell
+npm run dev
+```
+
+Open `http://localhost:5173` for the claims desk. The backend runs at `http://localhost:8000`. The default local database is `data/undercover.sqlite3`; set `UNDERCOVER_DB_PATH` before starting the backend to use another SQLite file.
+
+Select a claim and choose **Run UnderCover Agent** to start a review. Agent runs use `OPENROUTER_API_KEY` and the default `openai/gpt-6-luna` model unless `MODEL_NAME` is set. The end-to-end browser test uses a deterministic stub and a temporary database, so it does not call a model or change the local claims database.
