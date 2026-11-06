@@ -1,10 +1,9 @@
 # Status
 
-A hello-world skeleton with every check in place:
+Phase 1 of the claims pilot is built. The backend seeds the 25 queue claims and supporting policy, customer, plan and handler records into a local SQLite database. It serves the queue, full claim context, policy wording and read-only agent instructions.
 
-- `backend/`: one route, `GET /api/health`
-- `agent/`: the entry point `run(claim_id, thread_id)`, with one tool that calls the health route
-- `dashboard/`: one page that shows whether the backend is up
-- `e2e/`: one test of that page
+The decision workflow, claim agent and handler dashboard are still to come.
 
-Nothing of UnderCover is built yet. Update this file as you build.
+## Run
+
+Install dependencies with `uv sync` and `npm install`, then run `npm run dev` from the repository root. The backend uses `data/undercover.sqlite3` by default; set `UNDERCOVER_DB_PATH` to use another local database path.
