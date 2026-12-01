@@ -1,4 +1,27 @@
-# AI FDE: The Forward Deployed Engineer & Agentic AI Architect
+# UnderCover · Claims Agent Harness
+
+UnderCover is a claims desk for a fictional travel insurer. This implementation turns a queue of claims into an automatic review run with a visible work plan, one fresh claim agent per attempt, and a handler sign-off step for large payouts.
+
+![UnderCover dashboard demo showing the agent start a capped review, work through the to-do list, and hold a payout for handler sign-off](docs/media/undercover-automatic-run.gif)
+
+The animation records the actual dashboard and backend with a deterministic stub model and fictional claims. A [live DeepSeek trial](docs/PLAN_HARNESS.md#implementation-results) separately completed five reviews, left the other 20 claims waiting, and held a $3,750 approval for handler sign-off.
+
+### What I built
+
+- **Queue orchestration.** A LangChain agent plans and delegates claims. The FastAPI backend stores the to-do list, enforces the cap, and checks for missed work.
+- **Decision tools.** Each claim agent starts with fresh context, looks up the relevant policy and manual sections, and records the sources it read on the claim.
+- **Failure recovery and payment controls.** SQLite tracks attempts and rejects late writes from expired attempts. A second failure hands the claim to a handler. Payouts above $1,000 require sign-off.
+- **Handler dashboard.** The React and TypeScript interface displays run progress, decision evidence, and simulated payment status.
+
+### Run it locally
+
+Install with `uv sync` and `npm install`. For a live run, follow the [fresh database and five-claim trial instructions](docs/STATUS.md#run). Run `npm run check` for the model-free tests and browser workflows.
+
+Built as a course project for Ed Donner’s [AI FDE course](https://edwarddonner.com/curriculum). The course materials and attribution are below.
+
+---
+
+## AI FDE: The Forward Deployed Engineer & Agentic AI Architect
 
 ## UnderCover Agent: the Travel Insurance Platform
 
