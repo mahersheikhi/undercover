@@ -2,6 +2,7 @@ import pytest
 from fastapi import status
 from fastapi.testclient import TestClient
 
+from backend import storage
 from backend.main import app, get_agent_runner
 
 
@@ -124,6 +125,7 @@ def test_run_endpoint_records_ordered_progress_events(client: TestClient):
 
     def stub_runner(claim_id: str, thread_id: str) -> str:
         calls.append((claim_id, thread_id))
+        storage.save_decision(claim_id, _decision("approve", 420.0), thread_id)
         return "done"
 
     app.dependency_overrides[get_agent_runner] = lambda: stub_runner
@@ -131,11 +133,10 @@ def test_run_endpoint_records_ordered_progress_events(client: TestClient):
 
     assert response.status_code == status.HTTP_200_OK
     assert response.json()["status"] == "in progress"
-    assert client.get("/api/claims/CLM-1001").json()["claim"]["status"] == (
-        "in progress"
-    )
+    assert client.get("/api/claims/CLM-1001").json()["claim"]["status"] == ("decided")
     assert calls[0][0] == "CLM-1001"
-    assert calls[0][1].startswith("CLM-1001-")
+    attempts = client.get("/api/runs/current").json()["attempts"]
+    assert calls[0][1] == attempts[0]["attempt_id"]
 
 
 def test_progress_events_are_retrievable_in_order(client: TestClient):
@@ -165,7 +166,12 @@ def test_failed_background_agent_returns_claim_to_waiting(client: TestClient):
     response = client.post("/api/claims/CLM-1001/run")
 
     assert response.status_code == status.HTTP_200_OK
-    assert client.get("/api/claims/CLM-1001").json()["claim"]["status"] == ("waiting")
-    assert client.get("/api/claims/CLM-1001/events").json()[-1]["step"] == (
-        "Review stopped"
-    )
+    claim = client.get("/api/claims/CLM-1001").json()["claim"]
+    assert claim["status"] == "left for a handler"
+    events = client.get("/api/claims/CLM-1001/events").json()
+    assert [event["step"] for event in events] == [
+        "Review started",
+        "Review will be retried",
+        "Review started",
+        "Left for a handler",
+    ]

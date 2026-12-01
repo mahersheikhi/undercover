@@ -68,6 +68,29 @@ def initialize_database() -> None:
                 setting_key TEXT PRIMARY KEY,
                 setting_value TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS harness_runs (
+                run_id TEXT PRIMARY KEY,
+                mode TEXT NOT NULL,
+                cap INTEGER,
+                claim_id TEXT REFERENCES claims (claim_id),
+                status TEXT NOT NULL DEFAULT 'active',
+                summary TEXT NOT NULL DEFAULT ''
+            );
+            CREATE TABLE IF NOT EXISTS harness_items (
+                run_id TEXT NOT NULL REFERENCES harness_runs (run_id),
+                claim_id TEXT NOT NULL REFERENCES claims (claim_id),
+                state TEXT NOT NULL DEFAULT 'to do',
+                PRIMARY KEY (run_id, claim_id)
+            );
+            CREATE TABLE IF NOT EXISTS harness_attempts (
+                attempt_id TEXT PRIMARY KEY,
+                run_id TEXT NOT NULL,
+                claim_id TEXT NOT NULL,
+                outcome TEXT NOT NULL DEFAULT 'active',
+                detail TEXT NOT NULL DEFAULT '',
+                FOREIGN KEY (run_id, claim_id)
+                    REFERENCES harness_items (run_id, claim_id)
+            );
             """
         )
         seeded = connection.execute(
@@ -143,7 +166,8 @@ def list_claims() -> list[dict[str, Any]]:
     """Return the queue in stable claim ID order."""
     with database() as connection:
         rows = connection.execute(
-            "SELECT claim_id, payload, status, decision, signed_off_by, paid_amount "
+            "SELECT claim_id, payload, status, decision, signed_off_by, paid_amount, "
+            "status = 'left for a handler' AS needs_handler "
             "FROM claims ORDER BY claim_id"
         ).fetchall()
     claims = []
@@ -227,6 +251,11 @@ def _add_event(
 def start_claim(claim_id: str) -> dict[str, Any] | None:
     """Move a waiting claim into review."""
     with database() as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        if connection.execute(
+            "SELECT 1 FROM harness_runs WHERE status = 'active'"
+        ).fetchone():
+            raise ValueError("An agent run is already active")
         row = connection.execute(
             "SELECT status FROM claims WHERE claim_id = ?", (claim_id,)
         ).fetchone()
@@ -247,9 +276,27 @@ def start_claim(claim_id: str) -> dict[str, Any] | None:
     return {"claim_id": claim_id, "status": "in progress"}
 
 
-def save_decision(claim_id: str, decision: dict[str, Any]) -> dict[str, Any] | None:
+def check_attempt(
+    connection: sqlite3.Connection, claim_id: str, attempt_id: str | None
+) -> None:
+    """Verify that a claim agent still owns the current attempt."""
+    row = connection.execute(
+        "SELECT attempt_id FROM harness_attempts "
+        "WHERE claim_id = ? AND outcome = 'active'",
+        (claim_id,),
+    ).fetchone()
+    current = row["attempt_id"] if row else None
+    if current != attempt_id:
+        raise ValueError("This agent attempt does not own the claim")
+
+
+def save_decision(
+    claim_id: str, decision: dict[str, Any], attempt_id: str | None = None
+) -> dict[str, Any] | None:
     """Save a valid agent decision and derive the queue status."""
     with database() as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        check_attempt(connection, claim_id, attempt_id)
         row = connection.execute(
             "SELECT payload, status FROM claims WHERE claim_id = ?", (claim_id,)
         ).fetchone()
@@ -320,9 +367,14 @@ def sign_off_claim(claim_id: str, handler_id: str) -> dict[str, Any] | None:
     return {"claim_id": claim_id, "status": "decided", "signed_off_by": handler_id}
 
 
-def record_payment(claim_id: str, amount: float) -> dict[str, Any] | None:
+def record_payment(
+    claim_id: str, amount: float, attempt_id: str | None = None
+) -> dict[str, Any] | None:
     """Record a simulated payment when the decision is eligible."""
     with database() as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        if attempt_id is not None:
+            check_attempt(connection, claim_id, attempt_id)
         row = connection.execute(
             "SELECT status, decision, paid_amount FROM claims WHERE claim_id = ?",
             (claim_id,),

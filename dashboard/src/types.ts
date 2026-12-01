@@ -1,5 +1,22 @@
 export type QueueStatus =
-  "waiting" | "in progress" | "waiting for sign-off" | "decided";
+  | "waiting"
+  | "in progress"
+  | "waiting for sign-off"
+  | "decided"
+  | "left for a handler";
+
+export interface AgentRun {
+  run_id: string;
+  status: "active" | "complete" | "incomplete";
+  summary: string;
+  items: { claim_id: string; state: string }[];
+  attempts: {
+    attempt_id: string;
+    claim_id: string;
+    outcome: string;
+    detail: string;
+  }[];
+}
 export type DecisionKind = "approve" | "decline" | "refer";
 
 export interface Decision {

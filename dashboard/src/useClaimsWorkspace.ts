@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { request } from "./api";
+import { useAgentRun } from "./useAgentRun";
 import type {
   Claim,
   ClaimContext,
@@ -22,6 +23,9 @@ function queueCounts(claims: Claim[]): QueueCounts {
       (claim) => claim.status === "waiting for sign-off",
     ).length,
     decided: claims.filter((claim) => claim.status === "decided").length,
+    "left for a handler": claims.filter(
+      (claim) => claim.status === "left for a handler",
+    ).length,
   };
 }
 
@@ -37,6 +41,7 @@ export function useClaimsWorkspace() {
   const [handlers, setHandlers] = useState<Handler[]>([]);
   const [handlerId, setHandlerId] = useState("");
   const [instructions, setInstructions] = useState("");
+  const [queueInstructions, setQueueInstructions] = useState("");
   const [view, setView] = useState<WorkspaceView>("queue");
   const [filter, setFilter] = useState<QueueFilter>("all");
   const [busy, setBusy] = useState(false);
@@ -54,6 +59,12 @@ export function useClaimsWorkspace() {
     setContext(claimContext);
     setEvents(progress);
   }, [selectedClaimId]);
+
+  const { run, loadRun } = useAgentRun(
+    context?.claim.status === "in progress",
+    refreshSelected,
+    setError,
+  );
 
   useEffect(() => {
     let active = true;
@@ -107,18 +118,6 @@ export function useClaimsWorkspace() {
     };
   }, [selectedClaimId]);
 
-  useEffect(() => {
-    if (context?.claim.status !== "in progress") return;
-    const timer = window.setInterval(() => {
-      refreshSelected().catch((cause: unknown) => {
-        setError(errorMessage(cause, "Unable to refresh claim."));
-      });
-    }, 1000);
-    return () => {
-      window.clearInterval(timer);
-    };
-  }, [context?.claim.status, refreshSelected]);
-
   const counts = useMemo(() => queueCounts(claims), [claims]);
 
   async function performAction(action: () => Promise<void>) {
@@ -135,9 +134,27 @@ export function useClaimsWorkspace() {
   }
 
   function handleRunAgent(): void {
-    if (!selectedClaimId) return;
+    if (!selectedClaimId || run?.status === "active") return;
     void performAction(async () => {
       await request(`/api/claims/${selectedClaimId}/run`, { method: "POST" });
+      await loadRun();
+    });
+  }
+
+  function handleRunQueue(cap: number | null): void {
+    void performAction(async () => {
+      const options =
+        cap === null
+          ? {}
+          : {
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ cap }),
+            };
+      await request(cap === null ? "/api/runs/all" : "/api/runs/capped", {
+        method: "POST",
+        ...options,
+      });
+      await loadRun();
     });
   }
 
@@ -166,10 +183,13 @@ export function useClaimsWorkspace() {
   async function loadInstructions() {
     setError("");
     try {
-      const result = await request<{ instructions: string }>(
-        "/api/agent/instructions",
-      );
-      setInstructions(result.instructions);
+      const result = await request<{
+        instructions: string;
+        claim?: string;
+        queue?: string;
+      }>("/api/agent/instructions");
+      setInstructions(result.claim ?? result.instructions);
+      setQueueInstructions(result.queue ?? "");
       setView("instructions");
     } catch (cause) {
       setError(errorMessage(cause, "Unable to load instructions."));
@@ -205,6 +225,8 @@ export function useClaimsWorkspace() {
     handlers,
     handlerId,
     instructions,
+    queueInstructions,
+    run,
     view,
     filter,
     busy,
@@ -212,6 +234,7 @@ export function useClaimsWorkspace() {
     error,
     counts,
     handleRunAgent,
+    handleRunQueue,
     handleSignOff,
     handlePayment,
     handleOpenInstructions,

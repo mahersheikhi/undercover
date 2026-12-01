@@ -44,3 +44,16 @@ class ProgressEvent(BaseModel):
 
     step: str = Field(min_length=1)
     detail: str = Field(min_length=1)
+
+
+class CappedRun(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    cap: int = Field(gt=0, le=2**63 - 1)
+
+
+class HarnessDecision(ClaimDecision):
+    manual_sections: list[str]
+
+
+class AttemptResult(BaseModel):
+    detail: str

@@ -5,6 +5,7 @@ export const STATUS_ORDER: QueueStatus[] = [
   "in progress",
   "waiting for sign-off",
   "decided",
+  "left for a handler",
 ];
 
 export const STATUS_LABELS: Record<QueueStatus, string> = {
@@ -12,6 +13,7 @@ export const STATUS_LABELS: Record<QueueStatus, string> = {
   "in progress": "In progress",
   "waiting for sign-off": "Waiting for sign-off",
   decided: "Decided",
+  "left for a handler": "Left for a handler",
 };
 
 export const STATUS_CLASSES: Record<QueueStatus, string> = {
@@ -19,4 +21,5 @@ export const STATUS_CLASSES: Record<QueueStatus, string> = {
   "in progress": "status-progress",
   "waiting for sign-off": "status-signoff",
   decided: "status-decided",
+  "left for a handler": "status-signoff",
 };

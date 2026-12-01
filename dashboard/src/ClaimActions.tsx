@@ -6,6 +6,7 @@ interface ClaimActionsProps {
   readonly handlers: Handler[];
   readonly handlerId: string;
   readonly busy: boolean;
+  readonly agentRunning: boolean;
   readonly onHandlerChange: (handlerId: string) => void;
   readonly onRunAgent: () => void;
   readonly onSignOff: () => void;
@@ -17,6 +18,7 @@ export function ClaimActions({
   handlers,
   handlerId,
   busy,
+  agentRunning,
   onHandlerChange,
   onRunAgent,
   onSignOff,
@@ -33,7 +35,7 @@ export function ClaimActions({
         <button
           className="primary-button"
           type="button"
-          disabled={busy}
+          disabled={busy || agentRunning}
           onClick={onRunAgent}
         >
           <span className="sparkle" aria-hidden="true" />

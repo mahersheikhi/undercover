@@ -13,6 +13,7 @@ interface ClaimDetailsProps {
   readonly handlers: Handler[];
   readonly handlerId: string;
   readonly busy: boolean;
+  readonly agentRunning: boolean;
   readonly onHandlerChange: (handlerId: string) => void;
   readonly onRunAgent: () => void;
   readonly onSignOff: () => void;
@@ -25,6 +26,7 @@ export function ClaimDetails({
   handlers,
   handlerId,
   busy,
+  agentRunning,
   onHandlerChange,
   onRunAgent,
   onSignOff,
@@ -93,6 +95,7 @@ export function ClaimDetails({
         handlers={handlers}
         handlerId={handlerId}
         busy={busy}
+        agentRunning={agentRunning}
         onHandlerChange={onHandlerChange}
         onRunAgent={onRunAgent}
         onSignOff={onSignOff}

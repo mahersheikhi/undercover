@@ -1,3 +1,4 @@
+import { AgentRunPanel } from "./AgentRunPanel";
 import { ClaimDetails } from "./ClaimDetails";
 import { ClaimQueue, QueueOverview } from "./ClaimQueue";
 import { InstructionsView } from "./InstructionsView";
@@ -13,7 +14,7 @@ export function App() {
   const copy =
     workspace.view === "queue"
       ? "Review incoming claims, follow the agent's work and make the final call when needed."
-      : "The UnderCover Agent follows these instructions when reviewing a claim.";
+      : "Read the instructions for queue runs and individual claim reviews.";
 
   return (
     <div className="app-frame">
@@ -64,10 +65,19 @@ export function App() {
           </div>
         )}
         {workspace.view === "instructions" && (
-          <InstructionsView instructions={workspace.instructions} />
+          <InstructionsView
+            instructions={workspace.instructions}
+            queueInstructions={workspace.queueInstructions}
+          />
         )}
         {workspace.view === "queue" && (
           <div className="queue-view">
+            <AgentRunPanel
+              run={workspace.run}
+              disabled={workspace.busy || workspace.run?.status === "active"}
+              onRun={workspace.handleRunQueue}
+              onSelect={workspace.handleSelectClaim}
+            />
             <QueueOverview
               claims={workspace.claims}
               filter={workspace.filter}
@@ -89,6 +99,7 @@ export function App() {
                 handlers={workspace.handlers}
                 handlerId={workspace.handlerId}
                 busy={workspace.busy}
+                agentRunning={workspace.run?.status === "active"}
                 onHandlerChange={workspace.handleHandlerChange}
                 onRunAgent={workspace.handleRunAgent}
                 onSignOff={workspace.handleSignOff}

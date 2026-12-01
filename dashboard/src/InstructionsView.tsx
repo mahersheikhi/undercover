@@ -1,8 +1,12 @@
 interface InstructionsViewProps {
   readonly instructions: string;
+  readonly queueInstructions: string;
 }
 
-export function InstructionsView({ instructions }: InstructionsViewProps) {
+export function InstructionsView({
+  instructions,
+  queueInstructions,
+}: InstructionsViewProps) {
   return (
     <section className="instructions-panel">
       <div className="panel-title-row">
@@ -14,6 +18,9 @@ export function InstructionsView({ instructions }: InstructionsViewProps) {
           Instructions cannot be edited here
         </span>
       </div>
+      <h3>Queue agent</h3>
+      <pre>{queueInstructions}</pre>
+      <h3>Claim agent</h3>
       <pre>{instructions}</pre>
     </section>
   );

@@ -7,6 +7,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { App } from "./App";
+import type { AgentRun } from "./types";
 
 type TestStatus =
   "waiting" | "in progress" | "waiting for sign-off" | "decided";
@@ -102,7 +103,19 @@ function setupApi(initialStatus: TestStatus = "waiting", failQueue = false) {
   };
   const events: TestEvent[] = [];
   const calls: FetchCall[] = [];
+  let run: AgentRun | null = null;
+  const startRun = () => {
+    run = {
+      run_id: "run-1",
+      status: "active",
+      summary: "",
+      items: [],
+      attempts: [],
+    };
+    return jsonResponse(run);
+  };
   const getResponses: Partial<Record<string, () => Response>> = {
+    "/api/runs/current": () => jsonResponse(run),
     "/api/claims": () => {
       if (failQueue) {
         return new Response("offline", {
@@ -129,12 +142,15 @@ function setupApi(initialStatus: TestStatus = "waiting", failQueue = false) {
       ]),
     "/api/agent/instructions": () =>
       jsonResponse({
-        instructions: "Use the policy wording. Do not use the claims manual.",
+        claim: "Read the claims manual and policy wording.",
+        queue: "Check for eligible claims before finishing.",
       }),
     "/api/claims/CLM-1003": () => jsonResponse(context),
     "/api/claims/CLM-1003/events": () => jsonResponse(events),
   };
   const postResponses: Partial<Record<string, () => Response>> = {
+    "/api/runs/capped": startRun,
+    "/api/runs/all": startRun,
     "/api/claims/CLM-1003/run": () => {
       context.claim.status = "waiting for sign-off";
       context.claim.decision = decision;
@@ -178,7 +194,15 @@ function setupApi(initialStatus: TestStatus = "waiting", failQueue = false) {
     return Promise.resolve(handler());
   });
   vi.stubGlobal("fetch", fetchMock);
-  return { context, calls, events, fetchMock };
+  return {
+    context,
+    calls,
+    events,
+    fetchMock,
+    setRun: (next: AgentRun) => {
+      run = next;
+    },
+  };
 }
 
 afterEach(() => {
@@ -256,9 +280,95 @@ it("shows the instructions as read-only", async () => {
 
   fireEvent.click(screen.getByRole("button", { name: "Agent instructions" }));
 
-  expect(await screen.findByText(/Do not use the claims manual/)).toBeDefined();
+  expect(
+    await screen.findByText("Read the claims manual and policy wording."),
+  ).toBeDefined();
+  expect(
+    screen.getByText("Check for eligible claims before finishing."),
+  ).toBeDefined();
   expect(screen.getByText("Instructions cannot be edited here")).toBeDefined();
   expect(screen.queryByRole("textbox")).toBeNull();
+});
+
+it("validates the trial limit and follows the current run to completion", async () => {
+  const api = setupApi();
+  render(<App />);
+  await screen.findByText("Run UnderCover Agent");
+
+  const start = screen.getByRole<HTMLButtonElement>("button", {
+    name: "Run capped trial",
+  });
+  fireEvent.change(screen.getByLabelText("Trial claim limit"), {
+    target: { value: "0" },
+  });
+  expect(start.disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText("Trial claim limit"), {
+    target: { value: "3" },
+  });
+  fireEvent.click(start);
+  expect(await screen.findByText("Agent run in progress")).toBeDefined();
+  expect(
+    api.calls.find(({ url }) => url === "/api/runs/capped")?.options?.body,
+  ).toBe(JSON.stringify({ cap: 3 }));
+  expect(
+    screen.getByRole<HTMLButtonElement>("button", {
+      name: "Run UnderCover Agent",
+    }).disabled,
+  ).toBe(true);
+
+  api.setRun({
+    run_id: "run-1",
+    status: "active",
+    summary: "",
+    items: [
+      { claim_id: "CLM-1001", state: "to do" },
+      { claim_id: "CLM-1002", state: "in progress" },
+      { claim_id: "CLM-1003", state: "done" },
+      { claim_id: "CLM-1004", state: "left for a handler" },
+    ],
+    attempts: [],
+  });
+  const todo = await screen.findByRole("list", { name: "Agent to-do list" });
+  expect(todo.textContent).toContain("CLM-1001 · to do");
+  expect(todo.textContent).toContain("CLM-1002 · in progress");
+  expect(todo.textContent).toContain("CLM-1003 · done");
+  expect(todo.textContent).toContain("CLM-1004 · left for a handler");
+
+  api.setRun({
+    run_id: "run-1",
+    status: "complete",
+    summary: "2 decided, 1 left for a handler.",
+    items: [{ claim_id: "CLM-1003", state: "left for a handler" }],
+    attempts: [
+      {
+        attempt_id: "attempt-2",
+        claim_id: "CLM-1003",
+        outcome: "left for a handler",
+        detail: "The claim attempt timed out.",
+      },
+    ],
+  });
+  expect(
+    await screen.findByText(
+      "2 decided, 1 left for a handler.",
+      {},
+      { timeout: 2500 },
+    ),
+  ).toBeDefined();
+  expect(screen.getByText("The claim attempt timed out.")).toBeDefined();
+});
+
+it("starts all waiting claims without a cap", async () => {
+  const api = setupApi();
+  render(<App />);
+  await screen.findByText("Run UnderCover Agent");
+  fireEvent.click(
+    screen.getByRole("button", { name: "Run all waiting claims" }),
+  );
+  expect(await screen.findByText("Agent run in progress")).toBeDefined();
+  expect(
+    api.calls.find(({ url }) => url === "/api/runs/all")?.options?.body,
+  ).toBeUndefined();
 });
 
 it("shows an error when the claims API is unavailable", async () => {

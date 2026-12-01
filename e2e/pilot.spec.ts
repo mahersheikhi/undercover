@@ -38,8 +38,28 @@ test("a handler reviews a claim, signs off and records simulated payment", async
   await expect(page.getByText(/Paid \$2,400\.00/)).toBeVisible();
 
   await page.getByRole("button", { name: "Agent instructions" }).click();
-  await expect(page.getByText(/Do not use the claims manual/)).toBeVisible();
+  await expect(page.getByText(/The wording takes precedence/)).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Queue agent" }),
+  ).toBeVisible();
   await expect(
     page.getByText("Instructions cannot be edited here"),
+  ).toBeVisible();
+});
+
+test("a capped run shows retries, handover and the sections read", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByLabel("Trial claim limit").fill("3");
+  await page.getByRole("button", { name: "Run capped trial" }).click();
+  const list = page.getByRole("list", { name: "Agent to-do list" });
+  await expect(list.getByRole("listitem")).toHaveCount(3);
+  await expect(list.getByText(/left for a handler/)).toBeVisible();
+  await expect(page.getByText(/2 decided, 1 left for a handler/)).toBeVisible();
+  await list.getByRole("button", { name: "CLM-1001" }).click();
+  await expect(page.getByText("Review will be retried")).toBeVisible();
+  await expect(
+    page.getByText(/Claims manual 2026.2 · 9. Repeat claims/),
   ).toBeVisible();
 });
